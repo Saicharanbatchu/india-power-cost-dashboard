@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Indian power plant cost data</title>
+
+  <!-- Map + charting libraries (load in the browser, not bundled) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="wrap">
+
+    <!-- ============ Header ============ -->
+    <header class="masthead">
+      <div class="masthead-text">
+        <p class="eyebrow">Power purchase costs &middot; interactive dashboard</p>
+        <h1>Indian power plant cost data</h1>
+        <p class="byline">Developed by <strong>BATCHU SAI CHARAN</strong></p>
+      </div>
+      <div class="record-chip">
+        <span class="record-num" id="recordCount">0</span>
+        <span class="record-lbl">plant records mapped</span>
+      </div>
+    </header>
+
+    <p class="lede">
+      Fixed and variable costs by physical plant location, fuel, sector and plant vintage.
+      Trading and generic market-purchase rows are excluded. State averages use the plant's
+      physical state; marker size follows installed MW.
+    </p>
+
+    <!-- ============ Filter strip ============ -->
+    <section class="filters" aria-label="Filters">
+      <div class="filter">
+        <label for="fState">State</label>
+        <select id="fState"></select>
+      </div>
+      <div class="filter">
+        <label for="fFuel">Fuel</label>
+        <select id="fFuel"></select>
+      </div>
+      <div class="filter">
+        <label for="fSector">Sector</label>
+        <select id="fSector"></select>
+      </div>
+      <div class="filter">
+        <label for="fOwner">Ownership</label>
+        <select id="fOwner"></select>
+      </div>
+      <div class="filter filter-wide">
+        <label>Vintage <span class="readout" id="vintageReadout"></span></label>
+        <div class="dual">
+          <input type="range" id="fVintageMin" />
+          <input type="range" id="fVintageMax" />
+        </div>
+      </div>
+      <div class="filter filter-wide">
+        <label for="fCost">Cost threshold <span class="readout" id="costReadout"></span></label>
+        <input type="range" id="fCost" />
+      </div>
+      <div class="filter">
+        <label for="fYear">Cost year</label>
+        <select id="fYear"></select>
+      </div>
+      <button class="btn-reset" id="btnReset" type="button">Reset</button>
+    </section>
+
+    <!-- ============ Main grid ============ -->
+    <div class="grid">
+
+      <!-- Map column -->
+      <section class="card map-card">
+        <div class="card-head">
+          <h2>State cost map</h2>
+          <button class="btn-ghost" id="btnResetZoom" type="button">Reset zoom</button>
+        </div>
+        <p class="hint">Click a state or plant marker to drill in. Lighter state fill = lower total cost; darker = higher.</p>
+        <div id="map"></div>
+        <div class="legend">
+          <div class="legend-fuels" id="fuelLegend"></div>
+          <div class="legend-ramp">
+            <span class="ramp-lbl" id="rampMin">low TC</span>
+            <span class="ramp-bar" id="costRamp"></span>
+            <span class="ramp-lbl" id="rampMax">high TC</span>
+          </div>
+        </div>
+        <p class="source">Data source: CEA and ICED (NITI Aayog). Boundaries: open district GeoJSON dissolved to state level. Figures shown are illustrative sample values.</p>
+      </section>
+
+      <!-- Stats + charts column -->
+      <section class="side">
+        <div class="card sel-card">
+          <h2 class="sel-title" id="selTitle">India</h2>
+          <p class="sel-sub" id="selSub">National weighted averages across selected filters.</p>
+
+          <div class="tiles">
+            <div class="tile tile-accent">
+              <span class="tile-lbl">Total cost</span>
+              <span class="tile-val" id="kTotal">&ndash;</span>
+              <span class="tile-unit">&#8377;/kWh</span>
+            </div>
+            <div class="tile">
+              <span class="tile-lbl">Fixed cost</span>
+              <span class="tile-val" id="kFixed">&ndash;</span>
+              <span class="tile-unit">&#8377;/kWh</span>
+            </div>
+            <div class="tile">
+              <span class="tile-lbl">Variable cost</span>
+              <span class="tile-val" id="kVar">&ndash;</span>
+              <span class="tile-unit">&#8377;/kWh</span>
+            </div>
+            <div class="tile">
+              <span class="tile-lbl">Capacity</span>
+              <span class="tile-val" id="kCap">&ndash;</span>
+              <span class="tile-unit" id="kCapUnit">GW</span>
+            </div>
+            <div class="tile">
+              <span class="tile-lbl">Lead fuel</span>
+              <span class="tile-val tile-val-sm" id="kFuel">&ndash;</span>
+              <span class="tile-unit">by capacity</span>
+            </div>
+            <div class="tile">
+              <span class="tile-lbl">Plants</span>
+              <span class="tile-val" id="kPlants">&ndash;</span>
+              <span class="tile-unit">in selection</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card chart-card">
+          <div class="card-head">
+            <h3>Fixed and variable cost over time</h3>
+            <div class="card-actions">
+              <button class="chip-btn" id="btnTimeCSV" type="button">CSV</button>
+              <button class="chip-btn" id="btnTimePNG" type="button">PNG</button>
+            </div>
+          </div>
+          <div class="chart-box"><canvas id="timeChart"></canvas></div>
+          <p class="micro">Stacked fixed (lower) and variable (upper) cost for the current selection.</p>
+        </div>
+
+        <div class="card chart-card">
+          <div class="card-head">
+            <h3>Supply curve, selected plants</h3>
+            <div class="card-actions">
+              <label class="focus-toggle"><input type="checkbox" id="chkFocusY" /> Focus Y-axis</label>
+              <button class="chip-btn" id="btnSupplyCSV" type="button">CSV</button>
+              <button class="chip-btn" id="btnSupplyPNG" type="button">PNG</button>
+            </div>
+          </div>
+          <div class="chart-box"><canvas id="supplyChart"></canvas></div>
+          <p class="micro">Plants ordered by total cost against cumulative capacity. Focused axis caps the high-cost tail; all rows remain in CSV.</p>
+        </div>
+      </section>
+    </div>
+
+    <!-- ============ Table ============ -->
+    <section class="card table-card">
+      <div class="card-head">
+        <h2>Plants in view</h2>
+        <span class="muted-note">Click a row to chart that plant across all years.</span>
+      </div>
+      <div class="table-scroll">
+        <table id="plantTable">
+          <thead>
+            <tr>
+              <th data-key="name">Plant</th>
+              <th data-key="state">Plant state</th>
+              <th data-key="fuel">Fuel</th>
+              <th data-key="sector">Sector</th>
+              <th data-key="ownership">Ownership</th>
+              <th data-key="vintage" class="num">Vintage</th>
+              <th data-key="mw" class="num">MW</th>
+              <th data-key="fc" class="num">FC</th>
+              <th data-key="vc" class="num">VC</th>
+              <th data-key="total" class="num">Total</th>
+              <th data-key="loc">Location</th>
+            </tr>
+          </thead>
+          <tbody id="plantBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="footer">
+      Source: ICED / NITI Aayog power-purchase API and ICED plant master &middot; CEA.
+      Approximate points (&approx;) are used where no reliable plant-level coordinate could be matched.
+      <strong>All values on this build are illustrative sample figures for layout and demonstration.</strong>
+    </footer>
+  </div>
+
+  <script src="js/india-states.js"></script>
+  <script src="js/plants-data.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

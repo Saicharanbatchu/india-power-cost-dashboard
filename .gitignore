@@ -1,0 +1,14 @@
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.log
+
+# Editor folders
+.vscode/
+.idea/
+
+# Node (only if tooling is added later)
+node_modules/
+
+# Vercel
+.vercel
